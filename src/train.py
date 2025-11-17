@@ -1,18 +1,32 @@
-import pandas as pd
-from model import TrainTicketRecommender
+"""Training helpers for the Train Ticket Recommendation System."""
 
-# Load data
-file_path = "../data/booking_history.csv"
-df = pd.read_csv(file_path)
+from __future__ import annotations
 
-# Preprocess data (ensure combined_features column exists)
-df.fillna("Unknown", inplace=True)
-df["combined_features"] = df.astype(str).agg(" ".join, axis=1)
+from pathlib import Path
+from typing import Optional, Union
 
-# Initialize and train model
-recommender = TrainTicketRecommender()
-recommender.train_model(df)
+from .config import paths
+from .data_pipeline import prepare_training_dataframe
+from .model import RecommenderConfig, TrainTicketRecommender
 
-# Save trained model
-recommender.save_model()
-print("✅ Model training complete and saved.")
+
+def train_and_save_model(
+    data_csv: Optional[Union[str, Path]] = None,
+    model_dir: Optional[Union[str, Path]] = None,
+) -> TrainTicketRecommender:
+    """
+    Train the recommendation model on the provided dataset and save it.
+
+    Returns the trained recommender to enable immediate in-memory use.
+    """
+    csv_path = Path(data_csv) if data_csv else None
+    target_dir = Path(model_dir) if model_dir else paths.model_dir
+    dataframe = prepare_training_dataframe(csv_path)
+    config = RecommenderConfig(model_dir=target_dir)
+    recommender = TrainTicketRecommender(config=config)
+    recommender.train_model(dataframe)
+    recommender.save_model()
+    return recommender
+
+
+__all__ = ["train_and_save_model"]

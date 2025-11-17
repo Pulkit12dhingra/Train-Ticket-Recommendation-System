@@ -1,27 +1,47 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
-from model import TrainTicketRecommender
+"""FastAPI application for serving recommendations."""
 
-# Initialize API & model
-app = FastAPI(title="Train Ticket Recommendation API")
-recommender = TrainTicketRecommender()
-recommender.load_model()
+from __future__ import annotations
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from .model import TrainTicketRecommender
+from .train import train_and_save_model
+
 
 class QueryRequest(BaseModel):
-    user_input: str
-    top_k: int = 5
+    """User query payload."""
 
-@app.post("/recommend")
-def get_recommendations(request: QueryRequest):
-    """
-    Recommend train tickets based on user query.
-    """
+    user_input: str = Field(default="", description="Natural language travel preference.")
+    top_k: int = Field(default=5, ge=1, le=20, description="Number of recommendations to return.")
+
+
+def create_app(recommender: TrainTicketRecommender | None = None) -> FastAPI:
+    """Instantiate the FastAPI application with a ready-to-use recommender."""
+    app = FastAPI(title="Train Ticket Recommendation API")
+    engine = recommender or TrainTicketRecommender()
+
     try:
-        recommendations = recommender.recommend_tickets(request.user_input, request.top_k)
-        return {"status": "success", "recommendations": recommendations}
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
+        engine.load_model()
+    except FileNotFoundError:
+        train_and_save_model()
+        engine.load_model()
 
-@app.get("/")
-def root():
-    return {"message": " Train Ticket Recommendation API is running!"}
+    @app.post("/recommend")
+    def get_recommendations(request: QueryRequest):
+        try:
+            recommendations = engine.recommend_tickets(request.user_input, request.top_k)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"status": "success", "recommendations": recommendations}
+
+    @app.get("/")
+    def root():
+        return {"message": "Train Ticket Recommendation API is running!"}
+
+    return app
+
+
+app = create_app()
+
+__all__ = ["create_app", "app"]
