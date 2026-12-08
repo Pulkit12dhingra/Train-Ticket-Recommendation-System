@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from threading import Lock
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
@@ -19,18 +21,28 @@ class QueryRequest(BaseModel):
 def create_app(recommender: TrainTicketRecommender | None = None) -> FastAPI:
     """Instantiate the FastAPI application with a ready-to-use recommender."""
     app = FastAPI(title="Train Ticket Recommendation API")
-    engine = recommender or TrainTicketRecommender()
+    engine = recommender
+    engine_lock = Lock()
 
-    try:
-        engine.load_model()
-    except FileNotFoundError:
-        train_and_save_model()
-        engine.load_model()
+    def get_engine() -> TrainTicketRecommender:
+        """Load or train the model on first use, not during module import."""
+        nonlocal engine
+        if engine is None:
+            with engine_lock:
+                if engine is None:
+                    candidate = TrainTicketRecommender()
+                    index_dir = candidate.config.model_dir
+                    if not (index_dir / "index.faiss").is_file() or not (index_dir / "index.pkl").is_file():
+                        candidate = train_and_save_model()
+                    else:
+                        candidate.load_model()
+                    engine = candidate
+        return engine
 
     @app.post("/recommend")
     def get_recommendations(request: QueryRequest):
         try:
-            recommendations = engine.recommend_tickets(request.user_input, request.top_k)
+            recommendations = get_engine().recommend_tickets(request.user_input, request.top_k)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"status": "success", "recommendations": recommendations}
@@ -44,4 +56,4 @@ def create_app(recommender: TrainTicketRecommender | None = None) -> FastAPI:
 
 app = create_app()
 
-__all__ = ["create_app", "app"]
+__all__ = ["app", "create_app"]

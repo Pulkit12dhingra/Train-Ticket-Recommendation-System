@@ -1,0 +1,14 @@
+# Python bytecode and test artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local environments and generated model/data artifacts
+.venv/
+.env
+.env.*
+!.env.example
+deployment/faiss_index/
+data/generated/
