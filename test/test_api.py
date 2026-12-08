@@ -37,5 +37,19 @@ def test_empty_recommendation(api_client):
 
 def test_invalid_top_k(api_client):
     response = api_client.post("/recommend", json={"user_input": "Sleeper class ticket", "top_k": -5})
-    assert response.status_code == 400
+    assert response.status_code == 422
     assert response.json()["detail"]
+
+
+def test_create_app_defers_model_loading(monkeypatch):
+    import src.api as api_module
+
+    class UnexpectedLoad:
+        def __init__(self):
+            raise AssertionError("Model initialization must be deferred until a request")
+
+    monkeypatch.setattr(api_module, "TrainTicketRecommender", UnexpectedLoad)
+    app = create_app()
+    assert app.title == "Train Ticket Recommendation API"
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
